@@ -170,7 +170,9 @@ def render_html(data: dict) -> str:
         out.append(
             f'<div class="tile"><b class="c-{s}">{total[s]}</b><span>{LABEL_DE[s]}</span></div>'
         )
-    out.append(f"""<div class="tile"><b>{len(packages)}</b><span>betroffene Paketversionen</span></div>
+    checked_pkgs = sum(r.get("packages", 0) for r in repos)
+    out.append(f"""<div class="tile"><b>{checked_pkgs}</b><span>geprüfte Pakete</span></div>
+<div class="tile"><b>{len(packages)}</b><span>betroffene Paketversionen</span></div>
 <div class="tile"><b>{len(unchecked)}</b><span>Repos nicht prüfbar</span></div></div>""")
 
     # overview table
@@ -208,7 +210,7 @@ def render_html(data: dict) -> str:
                 f'<details class="repo" id="{_e(_anchor(r))}" data-repo="{_e(r["repo"].lower())}"'
                 f"{' open' if worst in ('CRITICAL', 'HIGH') else ''}>"
                 f'<summary>{_sev_badge(worst)}<span class="name">{_e(r["repo"])}</span>'
-                f'<span class="mut">{_e(r["source"])} · {len(fs)} {"Fund" if len(fs) == 1 else "Funde"}{link}</span></summary>'
+                f'<span class="mut">{_e(r["source"])} · {len(fs)} {"Fund" if len(fs) == 1 else "Funde"} · {_pkg_count(r)}{link}</span></summary>'
                 "<table><thead><tr><th>Schweregrad</th><th>ID</th><th>Paket</th><th>Version</th>"
                 "<th>Behoben in</th><th>Datei</th><th>Beschreibung</th></tr></thead><tbody>"
             )
@@ -250,7 +252,8 @@ def render_html(data: dict) -> str:
     if clean:
         out.append('<ul class="plain">')
         out += [
-            f'<li class="ok">{_e(r["repo"])} <span class="mut">{_e(r["source"])}</span></li>'
+            f'<li class="ok">{_e(r["repo"])} <span class="mut">{_e(r["source"])} · '
+            f"{_pkg_count(r)}</span></li>"
             for r in clean
         ]
         out.append("</ul>")
@@ -262,6 +265,11 @@ def render_html(data: dict) -> str:
 
     out.append(f"<script>{_JS}</script></main></body></html>")
     return "\n".join(out)
+
+
+def _pkg_count(r: dict) -> str:
+    n = r.get("packages", 0)
+    return f"{n} Paket" if n == 1 else f"{n} Pakete"
 
 
 def _anchor(r: dict) -> str:

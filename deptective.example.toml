@@ -19,7 +19,7 @@ type = "github"
 name = "github"
 api_url = "https://api.github.com"  # bei GitHub Enterprise: https://ghe.example.de/api/v3
 token_env = "GITHUB_TOKEN"          # Fine-grained/classic Token mit Lesezugriff auf Repos
-orgs = []                           # leer = alle Repos, auf die dein Token Zugriff hat
+orgs = []                           # nur Organisationen; leer = alle Repos, auf die dein Token Zugriff hat (auch eigene)
 include_archived = false
 include_forks = false
 

@@ -126,3 +126,48 @@ def test_cli_collect_end_to_end(tmp_path, monkeypatch):
     assert main(["collect", "-c", str(cfg), "-w", str(tmp_path / "ws")]) == 0
     inv = json.loads((tmp_path / "ws" / "inventory.json").read_text())
     assert inv["repos"][0]["status"] == "cloned"
+
+
+def test_missing_config_gives_friendly_error(tmp_path, capsys):
+    assert main(["run", "-c", str(tmp_path / "missing.toml")]) == 2
+    err = capsys.readouterr().err
+    assert "nicht gefunden" in err and "deptective.example.toml" in err
+
+
+def test_invalid_toml_gives_friendly_error(tmp_path, capsys):
+    cfg = tmp_path / "bad.toml"
+    cfg.write_text("[[sources]\n")
+    assert main(["collect", "-c", str(cfg)]) == 2
+    assert "kein gültiges TOML" in capsys.readouterr().err
+
+
+def test_github_unknown_org_hints_at_user_account(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("GH", "tok")
+
+    def fake_get(url, headers):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(sources, "_get", fake_get)
+    with pytest.raises(ValueError, match="Benutzerkonto"):
+        sources.list_github({"name": "gh", "token_env": "GH", "orgs": ["someuser"]})
+
+
+def test_unreachable_server_names_source_and_host(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("GL", "tok")
+
+    def fake_get(url, headers):
+        raise urllib.error.URLError("[Errno 11001] getaddrinfo failed")
+
+    monkeypatch.setattr(sources, "_get", fake_get)
+    cfg = {
+        "type": "gitlab",
+        "name": "gitlab-intern",
+        "url": "https://gitlab.example.de",
+        "token_env": "GL",
+    }
+    with pytest.raises(ValueError, match="gitlab-intern.*gitlab.example.de"):
+        sources.list_all([cfg])

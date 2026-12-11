@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -103,7 +104,17 @@ def list_github(cfg: dict) -> list[Repo]:
     for url in urls:
         next_url: str | None = url
         while next_url:
-            data, hdrs = _get(next_url, headers)
+            try:
+                data, hdrs = _get(next_url, headers)
+            except urllib.error.HTTPError as e:
+                if e.code == 404 and "/orgs/" in next_url:
+                    org = urllib.parse.unquote(next_url.split("/orgs/")[1].split("/")[0])
+                    raise ValueError(
+                        f"GitHub-Organisation {org!r} nicht gefunden oder kein Zugriff. "
+                        "Ist es ein Benutzerkonto, lass `orgs` leer (dann werden alle Repos "
+                        "geprüft, auf die das Token Zugriff hat)."
+                    ) from e
+                raise
             for r in data:
                 if r.get("archived") and not cfg.get("include_archived", False):
                     continue
@@ -132,5 +143,14 @@ def list_all(sources: list[dict]) -> list[Repo]:
         kind = cfg.get("type")
         if kind not in LISTERS:
             raise ValueError(f"Unbekannter Quellentyp {kind!r} (erlaubt: gitlab, github)")
-        repos.extend(LISTERS[kind](cfg))
+        try:
+            repos.extend(LISTERS[kind](cfg))
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as e:
+            host = cfg.get("url") or cfg.get("api_url") or "https://api.github.com"
+            raise ValueError(
+                f"Quelle {cfg.get('name')!r}: Server {host} nicht erreichbar ({e.reason}). "
+                "Adresse in deptective.toml prüfen oder den Block entfernen."
+            ) from e
     return repos

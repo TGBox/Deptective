@@ -36,7 +36,7 @@ def _fixture(ws: Path) -> dict:
 
 def test_normalize(tmp_path):
     repos = _repos(tmp_path)
-    findings, scanned = scan.normalize(_fixture(tmp_path), repos, tmp_path / "repos")
+    findings, scanned, packages = scan.normalize(_fixture(tmp_path), repos, tmp_path / "repos")
     by_id = {f.vuln_id: f for f in findings}
     assert set(by_id) == {"CVE-2018-18074", "CVE-2023-32681", "CVE-2021-23337"}
 
@@ -58,6 +58,9 @@ def test_normalize(tmp_path):
 
     assert scanned["gh:org/clean"] == {"go.mod"}
     assert "gl:grp/cpp-legacy" not in scanned
+    # packages without vulnerabilities are counted but produce no findings
+    assert packages["gh:org/clean"] == {("Go", "golang.org/x/text", "0.14.0")}
+    assert len(packages["gl:grp/app"]) == 1
 
 
 def test_match_repo_prefers_longest_and_windows_paths():
@@ -81,6 +84,7 @@ def test_build_command_online_vs_offline():
     assert "--offline-vulnerabilities" not in online
     assert "--offline-vulnerabilities" in offline and "--download-offline-databases" in offline
     assert online[-2:] == ["--", "a"]
+    assert "--all-packages" in online and "--all-packages" in offline
 
 
 def test_scanner_not_found(monkeypatch):
@@ -122,6 +126,7 @@ def test_cli_scan_end_to_end(tmp_path, monkeypatch, offline):
     rows = {r["repo"]: r for r in out["repos"]}
     assert rows["grp/app"]["by_severity"]["HIGH"] == 1
     assert rows["org/clean"]["checked"] and rows["org/clean"]["findings"] == 0
+    assert rows["org/clean"]["packages"] == 1
     assert not rows["grp/cpp-legacy"]["checked"]
 
 

@@ -55,7 +55,18 @@ def find_scanner(configured: str | None = None) -> str:
 
 
 def build_command(scanner: str, paths: list[str], offline: bool) -> list[str]:
-    cmd = [scanner, "scan", "source", "--recursive", "--format", "json", "--allow-no-lockfiles"]
+    # --all-packages: without it, files without vulnerable packages are missing from the JSON,
+    # so clean repos would look unchecked.
+    cmd = [
+        scanner,
+        "scan",
+        "source",
+        "--recursive",
+        "--format",
+        "json",
+        "--allow-no-lockfiles",
+        "--all-packages",
+    ]
     if offline:
         # downloads the DB for the detected ecosystems and matches locally
         cmd += ["--offline-vulnerabilities", "--download-offline-databases"]
@@ -184,11 +195,15 @@ def match_repo(source_path: str, keys: dict[str, dict]) -> tuple[dict, str] | No
 
 def normalize(
     osv_json: dict, repos: list[dict], repos_root: Path
-) -> tuple[list[Finding], dict[str, set]]:
-    """Convert OSV JSON into Finding objects. Also returns the scanned files per repo."""
+) -> tuple[list[Finding], dict[str, set], dict[str, set]]:
+    """Convert OSV JSON into Finding objects.
+
+    Also returns the scanned files and the detected packages per repo.
+    """
     keys = {_repo_key(r, repos_root): r for r in repos}
     findings: list[Finding] = []
     scanned_files: dict[str, set] = {}
+    packages: dict[str, set] = {}
     for result in osv_json.get("results") or []:
         src_path = (result.get("source") or {}).get("path", "")
         hit = match_repo(src_path, keys)
@@ -199,6 +214,9 @@ def normalize(
         scanned_files.setdefault(rid, set()).add(rel_file)
         for pkg in result.get("packages") or []:
             info = pkg.get("package") or {}
+            packages.setdefault(rid, set()).add(
+                (info.get("ecosystem", ""), info.get("name", ""), info.get("version", ""))
+            )
             vulns = pkg.get("vulnerabilities") or []
             by_id = {v.get("id"): v for v in vulns}
             groups = pkg.get("groups") or [
@@ -241,18 +259,19 @@ def normalize(
                         ),
                     )
                 )
-    return findings, scanned_files
+    return findings, scanned_files, packages
 
 
 def scan_repos(
     repos: list[dict], workspace: Path, scanner: str, offline: bool = False, progress=None
-) -> tuple[list[Finding], dict[str, set], list[str]]:
+) -> tuple[list[Finding], dict[str, set], dict[str, set], list[str]]:
     repos_root = workspace / "repos"
     db_dir = workspace / "osv-db" if offline else None
     raw_dir = workspace / "raw"
     raw_dir.mkdir(parents=True, exist_ok=True)
     findings: list[Finding] = []
     scanned: dict[str, set] = {}
+    packages: dict[str, set] = {}
     warnings: list[str] = []
     for i in range(0, len(repos), BATCH_SIZE):
         batch = repos[i : i + BATCH_SIZE]
@@ -267,8 +286,10 @@ def scan_repos(
             for line in stderr.splitlines()
             if "error" in line.lower() or "failed" in line.lower()
         ]
-        f, s = normalize(data, batch, repos_root)
+        f, s, pk = normalize(data, batch, repos_root)
         findings += f
         for k, v in s.items():
             scanned.setdefault(k, set()).update(v)
-    return findings, scanned, warnings
+        for k, v in pk.items():
+            packages.setdefault(k, set()).update(v)
+    return findings, scanned, packages, warnings

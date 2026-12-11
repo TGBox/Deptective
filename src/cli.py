@@ -16,8 +16,18 @@ from src.core import clone, report, scan, sources
 
 
 def load_config(path: Path) -> dict:
-    with path.open("rb") as f:
-        cfg = tomllib.load(f)
+    if not path.exists():
+        raise ValueError(
+            f"Konfigurationsdatei {path} nicht gefunden. Lege sie an, z. B. mit "
+            f"`Copy-Item deptective.example.toml {path}` (PowerShell) bzw. "
+            f"`cp deptective.example.toml {path}`, und trage deine Quellen ein. "
+            "Mit -c/--config kannst du einen anderen Pfad angeben."
+        )
+    try:
+        with path.open("rb") as f:
+            cfg = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"{path} ist kein gültiges TOML: {e}") from e
     if not cfg.get("sources"):
         raise SystemExit(f"{path}: keine [[sources]] konfiguriert")
     for i, s in enumerate(cfg["sources"]):
@@ -97,7 +107,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     def progress(start: int, n: int, total: int) -> None:
         print(f"  Repos {start + 1}–{start + n} von {total}", file=sys.stderr)
 
-    findings, scanned, warnings = scan.scan_repos(repos, workspace, scanner, offline, progress)
+    findings, scanned, packages, warnings = scan.scan_repos(
+        repos, workspace, scanner, offline, progress
+    )
 
     repo_rows = []
     for r in repos:
@@ -112,6 +124,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 "default_branch": r.get("default_branch"),
                 "dependency_files": sorted(scanned.get(rid, [])),
                 "checked": bool(scanned.get(rid)),
+                "packages": len(packages.get(rid, ())),
                 "findings": len(own),
                 "by_severity": sev,
             }
