@@ -16,8 +16,18 @@ from src.core import clone, report, scan, sources
 
 
 def load_config(path: Path) -> dict:
-    with path.open("rb") as f:
-        cfg = tomllib.load(f)
+    if not path.exists():
+        raise ValueError(
+            f"Konfigurationsdatei {path} nicht gefunden. Lege sie an, z. B. mit "
+            f"`Copy-Item deptective.example.toml {path}` (PowerShell) bzw. "
+            f"`cp deptective.example.toml {path}`, und trage deine Quellen ein. "
+            "Mit -c/--config kannst du einen anderen Pfad angeben."
+        )
+    try:
+        with path.open("rb") as f:
+            cfg = tomllib.load(f)
+    except tomllib.TOMLDecodeError as e:
+        raise ValueError(f"{path} ist kein gültiges TOML: {e}") from e
     if not cfg.get("sources"):
         raise SystemExit(f"{path}: keine [[sources]] konfiguriert")
     for i, s in enumerate(cfg["sources"]):
