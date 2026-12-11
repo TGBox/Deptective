@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 dist/
 .ruff_cache/
+# Deptective local config and scan workspace
+deptective.toml
+workspace/
