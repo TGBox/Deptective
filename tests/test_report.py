@@ -73,3 +73,9 @@ def test_cli_report(tmp_path):
     assert main(["report", "-c", str(cfg), "-w", str(ws)]) == 0
     files = sorted(p.suffix for p in (ws / "reports").iterdir())
     assert files == [".csv", ".html"]
+
+
+def test_csv_cell_keeps_scoped_npm_names():
+    assert report._cell("@babel/traverse") == "@babel/traverse"
+    assert report._cell("@SUM(A1:A2)") == "'@SUM(A1:A2)"
+    assert report._cell("=1+1") == "'=1+1"
