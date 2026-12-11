@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
+
+from src.core import config
 
 
 @dataclass
@@ -32,13 +33,7 @@ def _get(url: str, headers: dict) -> tuple[object, dict]:
 
 
 def _token(cfg: dict) -> str:
-    env = cfg.get("token_env")
-    if not env:
-        raise ValueError(f"Quelle {cfg.get('name')!r}: token_env fehlt")
-    tok = os.environ.get(env)
-    if not tok:
-        raise ValueError(f"Quelle {cfg.get('name')!r}: Umgebungsvariable {env} ist nicht gesetzt")
-    return tok
+    return config.require_token(cfg)
 
 
 # ---------------------------------------------------------------- GitLab

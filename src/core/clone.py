@@ -92,10 +92,24 @@ def sync_repo(workspace: Path, repo: Repo, token: str) -> dict:
 
 
 def sync_all(
-    workspace: Path, repos: list[Repo], tokens: dict[str, str], parallel: int = 8, progress=None
+    workspace: Path,
+    repos: list[Repo],
+    tokens: dict[str, str],
+    parallel: int = 8,
+    progress=None,
+    cancel=None,
 ) -> list[dict]:
     def job(r: Repo) -> dict:
-        res = sync_repo(workspace, r, tokens[r.source])
+        if cancel and cancel():
+            res = {
+                "repo": r.full_name,
+                "source": r.source,
+                "path": str(local_path(workspace, r)),
+                "status": "skipped",
+                "detail": "abgebrochen",
+            }
+        else:
+            res = sync_repo(workspace, r, tokens[r.source])
         if progress:
             progress(res)
         return res

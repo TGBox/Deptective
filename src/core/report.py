@@ -31,7 +31,7 @@ def _sev_rank(f: dict) -> tuple:
     return (SEVERITIES.index(f["severity"]), -(f.get("cvss") or 0), f["package"].lower())
 
 
-def _format_time(iso: str) -> str:
+def format_time(iso: str) -> str:
     try:
         return datetime.fromisoformat(iso).astimezone().strftime("%d.%m.%Y %H:%M")
     except (ValueError, TypeError):
@@ -163,9 +163,9 @@ def render_html(data: dict) -> str:
     out = [
         f"""<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Deptective-Bericht {_e(_format_time(data.get("generated_at")))}</title><style>{_CSS}</style></head><body><main>
+<title>Deptective-Bericht {_e(format_time(data.get("generated_at")))}</title><style>{_CSS}</style></head><body><main>
 <h1>Deptective – Sicherheitsbericht Dependencies</h1>
-<div class="meta">Stand {_e(_format_time(data.get("generated_at")))} · Datenquelle: OSV
+<div class="meta">Stand {_e(format_time(data.get("generated_at")))} · Datenquelle: OSV
 ({"lokale Datenbank" if data.get("mode") == "offline" else "osv.dev, online"}) · {len(repos)} Repos</div>
 <div class="tiles">
 <div class="tile"><b>{len(affected)}</b><span>Repos mit Funden</span></div>

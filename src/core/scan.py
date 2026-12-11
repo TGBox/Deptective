@@ -43,6 +43,10 @@ class ScannerNotFound(RuntimeError):
     pass
 
 
+class Cancelled(Exception):
+    """Raised when the user cancelled a running operation."""
+
+
 def find_scanner(configured: str | None = None) -> str:
     candidate = configured or shutil.which("osv-scanner")
     if not candidate or not Path(candidate).exists() and not shutil.which(candidate):
@@ -77,24 +81,33 @@ def build_command(scanner: str, paths: list[str], offline: bool) -> list[str]:
 
 
 def run_scanner(
-    scanner: str, paths: list[str], offline: bool, db_dir: Path | None
+    scanner: str, paths: list[str], offline: bool, db_dir: Path | None, cancel=None
 ) -> tuple[dict, str]:
     env = dict(os.environ)
     if db_dir:
         db_dir.mkdir(parents=True, exist_ok=True)
         env["OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY"] = str(db_dir)
-    proc = subprocess.run(
+    proc = subprocess.Popen(
         build_command(scanner, paths, offline),
-        check=False,
         env=env,
-        capture_output=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
     )
-    stderr = proc.stderr or ""
+    while True:
+        try:
+            stdout, stderr = proc.communicate(timeout=0.5)
+            break
+        except subprocess.TimeoutExpired:
+            if cancel and cancel():
+                proc.kill()
+                proc.communicate()
+                raise Cancelled()
+    stderr = stderr or ""
     try:
-        data = json.loads(proc.stdout) if proc.stdout.strip() else {"results": []}
+        data = json.loads(stdout) if stdout.strip() else {"results": []}
     except json.JSONDecodeError:
         raise RuntimeError(
             f"osv-scanner lieferte kein JSON (Exit {proc.returncode}):\n{stderr[-2000:]}"
@@ -266,7 +279,12 @@ def normalize(
 
 
 def scan_repos(
-    repos: list[dict], workspace: Path, scanner: str, offline: bool = False, progress=None
+    repos: list[dict],
+    workspace: Path,
+    scanner: str,
+    offline: bool = False,
+    progress=None,
+    cancel=None,
 ) -> tuple[list[Finding], dict[str, set], dict[str, set], list[str]]:
     repos_root = workspace / "repos"
     db_dir = workspace / "osv-db" if offline else None
@@ -278,9 +296,11 @@ def scan_repos(
     warnings: list[str] = []
     for i in range(0, len(repos), BATCH_SIZE):
         batch = repos[i : i + BATCH_SIZE]
+        if cancel and cancel():
+            raise Cancelled()
         if progress:
             progress(i, len(batch), len(repos))
-        data, stderr = run_scanner(scanner, [r["path"] for r in batch], offline, db_dir)
+        data, stderr = run_scanner(scanner, [r["path"] for r in batch], offline, db_dir, cancel)
         (raw_dir / f"osv-batch-{i // BATCH_SIZE + 1:03d}.json").write_text(
             json.dumps(data, ensure_ascii=False), encoding="utf-8"
         )
