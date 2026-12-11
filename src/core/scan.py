@@ -57,6 +57,8 @@ def find_scanner(configured: str | None = None) -> str:
 def build_command(scanner: str, paths: list[str], offline: bool) -> list[str]:
     # --all-packages: without it, files without vulnerable packages are missing from the JSON,
     # so clean repos would look unchecked.
+    # --no-ignore: the workspace usually lies inside a git repo that ignores it (e.g. the
+    # Deptective checkout), which would make osv-scanner skip every clone.
     cmd = [
         scanner,
         "scan",
@@ -66,6 +68,7 @@ def build_command(scanner: str, paths: list[str], offline: bool) -> list[str]:
         "json",
         "--allow-no-lockfiles",
         "--all-packages",
+        "--no-ignore",
     ]
     if offline:
         # downloads the DB for the detected ecosystems and matches locally

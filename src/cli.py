@@ -152,7 +152,13 @@ def cmd_scan(args: argparse.Namespace) -> int:
         f"Fertig: {len(findings)} Funde " + ", ".join(f"{k} {v}" for k, v in total.items() if v),
         file=sys.stderr,
     )
-    if unchecked:
+    if repo_rows and unchecked == len(repo_rows):
+        print(
+            "Achtung: In keinem Repo wurden Dependency-Dateien erkannt. Das ist ungewöhnlich, "
+            "bitte workspace/raw/ und die Ausgabe von osv-scanner prüfen.",
+            file=sys.stderr,
+        )
+    elif unchecked:
         print(
             f"{unchecked} Repos ohne erkannte Dependency-Dateien (z. B. C++ ohne Conan).",
             file=sys.stderr,
