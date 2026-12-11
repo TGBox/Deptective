@@ -139,3 +139,16 @@ def test_invalid_toml_gives_friendly_error(tmp_path, capsys):
     cfg.write_text("[[sources]\n")
     assert main(["collect", "-c", str(cfg)]) == 2
     assert "kein gültiges TOML" in capsys.readouterr().err
+
+
+def test_github_unknown_org_hints_at_user_account(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("GH", "tok")
+
+    def fake_get(url, headers):
+        raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(sources, "_get", fake_get)
+    with pytest.raises(ValueError, match="Benutzerkonto"):
+        sources.list_github({"name": "gh", "token_env": "GH", "orgs": ["someuser"]})
