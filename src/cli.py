@@ -107,7 +107,9 @@ def cmd_scan(args: argparse.Namespace) -> int:
     def progress(start: int, n: int, total: int) -> None:
         print(f"  Repos {start + 1}–{start + n} von {total}", file=sys.stderr)
 
-    findings, scanned, warnings = scan.scan_repos(repos, workspace, scanner, offline, progress)
+    findings, scanned, packages, warnings = scan.scan_repos(
+        repos, workspace, scanner, offline, progress
+    )
 
     repo_rows = []
     for r in repos:
@@ -122,6 +124,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
                 "default_branch": r.get("default_branch"),
                 "dependency_files": sorted(scanned.get(rid, [])),
                 "checked": bool(scanned.get(rid)),
+                "packages": len(packages.get(rid, ())),
                 "findings": len(own),
                 "by_severity": sev,
             }

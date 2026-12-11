@@ -10,7 +10,7 @@ from src.core import report, scan
 
 def _data(ws: Path) -> dict:
     repos = _repos(ws)
-    findings, scanned = scan.normalize(_fixture(ws), repos, ws / "repos")
+    findings, scanned, packages = scan.normalize(_fixture(ws), repos, ws / "repos")
     rows = []
     for r in repos:
         rid = f"{r['source']}:{r['full_name']}"
@@ -21,6 +21,7 @@ def _data(ws: Path) -> dict:
                 "repo": r["full_name"],
                 "web_url": r["web_url"],
                 "checked": bool(scanned.get(rid)),
+                "packages": len(packages.get(rid, ())),
                 "findings": len(own),
                 "by_severity": {
                     s: sum(1 for f in own if f.severity == s) for s in scan.SEVERITY_ORDER
@@ -47,6 +48,7 @@ def test_html_report(tmp_path):
     assert page.index("repo-gh-org-web") < page.index("repo-gl-grp-app")
     assert "grp/cpp-legacy" in page.split("Nicht prüfbar")[1]
     assert "org/clean" in page.split("Ohne Funde")[1]
+    assert "1 Paket" in page.split("Ohne Funde")[1]
 
 
 def test_csv_report(tmp_path):
