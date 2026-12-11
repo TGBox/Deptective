@@ -1,0 +1,25 @@
+# Kopiere diese Datei nach deptective.toml und passe sie an.
+# Tokens stehen NICHT in der Datei, sondern in Umgebungsvariablen (token_env).
+
+workspace = "./workspace"   # hier landen die Klone und Ergebnisse
+parallel = 8                # gleichzeitige git-Klone
+# osv_scanner = "C:/Tools/osv-scanner.exe"  # nur nötig, wenn osv-scanner nicht im PATH liegt
+# offline = false   # true = immer lokale Datenbank nutzen (sonst per `deptective scan --offline`)
+
+[[sources]]
+type = "gitlab"
+name = "gitlab-intern"
+url = "https://gitlab.example.de"   # self-hosted oder https://gitlab.com
+token_env = "GITLAB_TOKEN"          # Personal Access Token mit read_api + read_repository
+groups = []                         # leer = alle Projekte, in denen du Mitglied bist
+include_archived = false
+
+[[sources]]
+type = "github"
+name = "github"
+api_url = "https://api.github.com"  # bei GitHub Enterprise: https://ghe.example.de/api/v3
+token_env = "GITHUB_TOKEN"          # Fine-grained/classic Token mit Lesezugriff auf Repos
+orgs = []                           # leer = alle Repos, auf die dein Token Zugriff hat
+include_archived = false
+include_forks = false
+
