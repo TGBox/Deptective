@@ -85,6 +85,7 @@ def test_build_command_online_vs_offline():
     assert "--offline-vulnerabilities" in offline and "--download-offline-databases" in offline
     assert online[-2:] == ["--", "a"]
     assert "--all-packages" in online and "--all-packages" in offline
+    assert "--no-ignore" in online and "--no-ignore" in offline
 
 
 def test_scanner_not_found(monkeypatch):
