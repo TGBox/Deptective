@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import html
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -40,12 +41,16 @@ def _format_time(iso: str) -> str:
 # ---------------------------------------------------------------- CSV
 
 _FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+# Scoped npm package names such as "@babel/traverse" start with "@" but cannot form a formula.
+_NPM_SCOPED = re.compile(r"^@[a-z0-9][a-z0-9._~-]*/[a-z0-9._~-]+$")
 
 
 def _cell(value) -> str:
     s = "" if value is None else str(value)
     # protect against CSV/formula injection when opened in Excel
-    return "'" + s if s.startswith(_FORMULA_START) else s
+    if not s.startswith(_FORMULA_START) or _NPM_SCOPED.match(s):
+        return s
+    return "'" + s
 
 
 def write_csv(data: dict, path: Path) -> None:
