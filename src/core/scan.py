@@ -34,6 +34,10 @@ class Finding:
     severity: str  # CRITICAL | HIGH | MEDIUM | LOW | UNKNOWN
     cvss: float | None
     fixed_versions: list[str] = field(default_factory=list)
+    details: str = ""  # longer advisory text (trimmed)
+    cwes: list[str] = field(default_factory=list)  # e.g. ["CWE-79"]
+    references: list[str] = field(default_factory=list)  # advisory/fix links
+    published: str = ""
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -182,6 +186,34 @@ def _fixed_versions(vulns: list[dict], pkg_name: str, ecosystem: str) -> list[st
     return fixed
 
 
+MAX_DETAILS = 1500
+_REF_PRIORITY = {"ADVISORY": 0, "FIX": 1, "WEB": 2, "REPORT": 3, "ARTICLE": 4}
+
+
+def _details(vulns: list[dict]) -> str:
+    text = max(((v.get("details") or "").strip() for v in vulns), key=len, default="")
+    return text if len(text) <= MAX_DETAILS else text[:MAX_DETAILS].rsplit(" ", 1)[0] + " …"
+
+
+def _cwes(vulns: list[dict]) -> list[str]:
+    out: list[str] = []
+    for v in vulns:
+        for cwe in (v.get("database_specific") or {}).get("cwe_ids") or []:
+            if cwe not in out:
+                out.append(cwe)
+    return out
+
+
+def _references(vulns: list[dict], limit: int = 5) -> list[str]:
+    refs = [r for v in vulns for r in v.get("references") or [] if r.get("url")]
+    refs.sort(key=lambda r: _REF_PRIORITY.get(r.get("type", ""), 9))
+    urls: list[str] = []
+    for r in refs:
+        if r["url"] not in urls:
+            urls.append(r["url"])
+    return urls[:limit]
+
+
 def _db_severity(vulns: list[dict]) -> str:
     best = "UNKNOWN"
     for v in vulns:
@@ -273,6 +305,12 @@ def normalize(
                         fixed_versions=_fixed_versions(
                             group_vulns, info.get("name", ""), info.get("ecosystem", "")
                         ),
+                        details=_details(group_vulns),
+                        cwes=_cwes(group_vulns),
+                        references=_references(group_vulns),
+                        published=min((v.get("published", "") for v in group_vulns), default="")[
+                            :10
+                        ],
                     )
                 )
     return findings, scanned_files, packages

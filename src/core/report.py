@@ -8,6 +8,8 @@ import re
 from datetime import datetime
 from pathlib import Path
 
+from src.core import remediation
+
 SEVERITIES = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
 LABEL_DE = {
     "CRITICAL": "Kritisch",
@@ -58,6 +60,10 @@ def write_csv(data: dict, path: Path) -> None:
         data["findings"], key=lambda f: (f["source"], f["repo"].lower(), *_sev_rank(f))
     )
     web = {(r["source"], r["repo"]): r.get("web_url", "") for r in data["repos"]}
+    plan_of = {
+        (p.source, p.repo, p.file, p.package, p.version): p
+        for p in remediation.build_plans(data["findings"])
+    }
     # utf-8-sig + semicolon: opens correctly in German Excel by double click
     with path.open("w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh, delimiter=";", quoting=csv.QUOTE_MINIMAL)
@@ -77,9 +83,13 @@ def write_csv(data: dict, path: Path) -> None:
                 "Behoben in",
                 "Beschreibung",
                 "Link",
+                "Empfohlene Version",
+                "Schwachstellentyp",
+                "Behebung",
             ]
         )
         for f in findings:
+            plan = plan_of.get((f["source"], f["repo"], f["file"], f["package"], f["version"]))
             w.writerow(
                 [
                     _cell(x)
@@ -98,6 +108,9 @@ def write_csv(data: dict, path: Path) -> None:
                         ", ".join(f["fixed_versions"]),
                         f["summary"],
                         vuln_url(f["vuln_id"]),
+                        (plan.target or "kein Fix bekannt") if plan else "",
+                        ", ".join(f.get("cwes", [])),
+                        " | ".join(s.replace("`", "") for s in plan.steps) if plan else "",
                     ]
                 ]
             )
@@ -127,14 +140,28 @@ summary{cursor:pointer;padding:8px 12px;display:flex;gap:10px;align-items:center
 summary .name{font-weight:600}details table{margin:0 0 6px}
 .mut{color:var(--mut)}.file{font-family:ui-monospace,Consolas,monospace;font-size:12px}
 .ok{color:var(--ok)}input[type=search]{width:100%;max-width:420px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.pkg{border-top:1px solid var(--line)}
+.pkg>summary{display:grid;grid-template-columns:90px minmax(160px,1.3fr) minmax(150px,1fr) minmax(180px,1.6fr);gap:12px;padding:8px 14px}
+.pkg>summary .sev{justify-self:start}details.more{border:none;margin:4px 0}
+.pkgbody{padding:2px 18px 14px 28px;overflow-wrap:anywhere}.pkgbody h4{margin:12px 0 4px;font-size:13px}
+code{font-family:ui-monospace,Consolas,monospace;font-size:12px;background:var(--soft);border:1px solid var(--line);padding:1px 5px;border-radius:4px}
+ol.steps{margin:4px 0;padding-left:20px}ol.steps li{margin:3px 0}
+.vuln{border-left:3px solid var(--line);padding:6px 10px;margin:8px 0}.small{font-size:12px}
+.cwe{margin:4px 0;font-size:13px}.detail{white-space:pre-wrap;font-size:13px;color:var(--mut)}
+details.more>summary{display:block;padding:2px 0;color:var(--mut);font-size:12px}ul.refs{font-size:12px;margin:4px 0}
+.warn{color:var(--high)}table.actions td{overflow-wrap:anywhere}
+td{overflow-wrap:anywhere}
 ul.plain{columns:2;padding-left:18px}@media print{details{break-inside:avoid}details:not([open]) table{display:none}input{display:none}}
 """
 
 _JS = """
 const q=document.getElementById('q');q&&q.addEventListener('input',()=>{const t=q.value.toLowerCase();
-document.querySelectorAll('details.repo').forEach(d=>{let any=false;d.querySelectorAll('tbody tr').forEach(tr=>{
-const hit=!t||tr.textContent.toLowerCase().includes(t)||d.dataset.repo.includes(t);tr.hidden=!hit;any=any||hit});
+document.querySelectorAll('details.repo').forEach(d=>{let any=false;d.querySelectorAll('details.pkg').forEach(p=>{
+const hit=!t||p.textContent.toLowerCase().includes(t)||d.dataset.repo.includes(t);p.hidden=!hit;any=any||hit});
 d.hidden=!any;if(t&&any)d.open=true;});});
+function reveal(){const el=document.getElementById(decodeURIComponent(location.hash.slice(1)));
+if(!el)return;let n=el;while(n){if(n.tagName==='DETAILS')n.open=true;n=n.parentElement;}el.scrollIntoView();}
+window.addEventListener('hashchange',reveal);reveal();
 """
 
 
@@ -201,42 +228,38 @@ def render_html(data: dict) -> str:
     else:
         out.append('<p class="ok">Keine bekannten Schwachstellen gefunden.</p>')
 
-    # details per repo
+    # action list: one row per package version that needs an update
+    plans = remediation.build_plans(findings)
+    if plans:
+        out.append(
+            f"<h2>Maßnahmen ({len(plans)})</h2>"
+            '<p class="mut">Jede Zeile ist ein Paket, das aktualisiert werden sollte. Die Zielversion '
+            "behebt alle bekannten Schwachstellen dieser Version. Details und Befehle stehen "
+            "unten beim jeweiligen Repo.</p>"
+            '<table class="actions"><thead><tr><th>Schweregrad</th><th>Repo</th><th>Paket</th>'
+            '<th>Version</th><th>Ziel</th><th class="n">Lücken</th><th>Datei</th></tr></thead><tbody>'
+        )
+        for plan in plans:
+            out.append(
+                f"<tr><td>{_sev_badge(plan.severity)}</td><td>{_e(plan.repo)}</td>"
+                f'<td><a href="#{_e(_plan_anchor(plan))}">{_e(plan.package)}</a> '
+                f'<span class="mut">{_e(plan.ecosystem)}</span></td>'
+                f"<td>{_e(plan.version)}</td><td>{_target_html(plan)}</td>"
+                f'<td class="n">{len(plan.findings)}</td><td class="file">{_e(plan.file)}</td></tr>'
+            )
+        out.append("</tbody></table>")
+
+    # details per repo, grouped by package
     if affected:
         out.append(
             '<h2>Funde im Detail</h2><input type="search" id="q" '
             'placeholder="Filtern nach Repo, Paket, CVE …">'
         )
+        by_repo_plans: dict[tuple, list] = {}
+        for plan in plans:
+            by_repo_plans.setdefault((plan.source, plan.repo), []).append(plan)
         for r in affected:
-            fs = sorted(by_repo.get((r["source"], r["repo"]), []), key=_sev_rank)
-            worst = fs[0]["severity"] if fs else "UNKNOWN"
-            link = f' · <a href="{_e(r["web_url"])}">öffnen</a>' if r.get("web_url") else ""
-            out.append(
-                f'<details class="repo" id="{_e(_anchor(r))}" data-repo="{_e(r["repo"].lower())}"'
-                f"{' open' if worst in ('CRITICAL', 'HIGH') else ''}>"
-                f'<summary>{_sev_badge(worst)}<span class="name">{_e(r["repo"])}</span>'
-                f'<span class="mut">{_e(r["source"])} · {len(fs)} {"Fund" if len(fs) == 1 else "Funde"} · {_pkg_count(r)}{link}</span></summary>'
-                "<table><thead><tr><th>Schweregrad</th><th>ID</th><th>Paket</th><th>Version</th>"
-                "<th>Behoben in</th><th>Datei</th><th>Beschreibung</th></tr></thead><tbody>"
-            )
-            for f in fs:
-                cvss = (
-                    f' <span class="mut">{_e(f["cvss"])}</span>'
-                    if f.get("cvss") is not None
-                    else ""
-                )
-                fixed = (
-                    _e(", ".join(f["fixed_versions"]))
-                    or '<span class="mut">kein Fix bekannt</span>'
-                )
-                out.append(
-                    f"<tr><td>{_sev_badge(f['severity'])}{cvss}</td>"
-                    f'<td><a href="{_e(vuln_url(f["vuln_id"]))}">{_e(f["vuln_id"])}</a></td>'
-                    f'<td>{_e(f["package"])} <span class="mut">{_e(f["ecosystem"])}</span></td>'
-                    f"<td>{_e(f['version'])}</td><td>{fixed}</td>"
-                    f'<td class="file">{_e(f["file"])}</td><td>{_e(f["summary"])}</td></tr>'
-                )
-            out.append("</tbody></table></details>")
+            out.append(_render_repo(r, by_repo_plans.get((r["source"], r["repo"]), [])))
 
     out.append(f"<h2>Nicht prüfbar ({len(unchecked)})</h2>")
     if unchecked:
@@ -270,6 +293,96 @@ def render_html(data: dict) -> str:
 
     out.append(f"<script>{_JS}</script></main></body></html>")
     return "\n".join(out)
+
+
+def _md(text: str) -> str:
+    """Escape text and render `inline code` spans."""
+    parts = str(text).split("`")
+    return "".join(_e(p) if i % 2 == 0 else f"<code>{_e(p)}</code>" for i, p in enumerate(parts))
+
+
+def _plan_anchor(plan) -> str:
+    raw = f"pkg-{plan.source}-{plan.repo}-{plan.file}-{plan.package}-{plan.version}"
+    return "".join(c if c.isalnum() else "-" for c in raw)
+
+
+def _target_html(plan) -> str:
+    if not plan.target:
+        return '<span class="warn">kein Fix bekannt</span>'
+    extra = ' <span class="warn" title="Major-Update: Breaking Changes möglich">⚠ Major</span>'
+    return f"<b>{_e(plan.target)}</b>" + (extra if plan.major_upgrade else "")
+
+
+def _render_vuln(f: dict) -> str:
+    cvss = f' <span class="mut">CVSS {_e(f["cvss"])}</span>' if f.get("cvss") is not None else ""
+    others = [i for i in f["ids"] if i != f["vuln_id"]]
+    meta = []
+    if f.get("fixed_versions"):
+        meta.append("behoben in " + _e(", ".join(f["fixed_versions"])))
+    if f.get("published"):
+        meta.append("veröffentlicht " + _e(f["published"]))
+    if others:
+        meta.append("auch bekannt als " + _e(", ".join(others)))
+    cwe = "".join(
+        f'<p class="cwe">{_e(t)}</p>' for t in remediation.explain_cwes(f.get("cwes", []))
+    )
+    more = ""
+    if f.get("details") or f.get("references"):
+        refs = "".join(f'<li><a href="{_e(u)}">{_e(u)}</a></li>' for u in f.get("references", []))
+        more = (
+            '<details class="more"><summary>Technische Details</summary>'
+            f'<p class="detail">{_e(f.get("details", ""))}</p>'
+            + (f'<ul class="refs">{refs}</ul>' if refs else "")
+            + "</details>"
+        )
+    return (
+        f'<div class="vuln">{_sev_badge(f["severity"])}{cvss} '
+        f'<a href="{_e(vuln_url(f["vuln_id"]))}">{_e(f["vuln_id"])}</a> '
+        f'<b>{_e(f["summary"])}</b><div class="mut small">{" · ".join(meta)}</div>'
+        f"{cwe}{more}</div>"
+    )
+
+
+def _render_plan(plan) -> str:
+    steps = "".join(f"<li>{_md(s)}</li>" for s in plan.steps)
+    warn = ""
+    if plan.major_upgrade:
+        warn = (
+            '<p class="warn">⚠ Die Zielversion ist ein Major-Update. Breaking Changes sind möglich, '
+            "bitte Changelog lesen und gründlich testen.</p>"
+        )
+    if plan.target and plan.unfixed:
+        warn += (
+            f'<p class="warn">Für {plan.unfixed} der Schwachstellen ist noch kein Fix bekannt, '
+            "sie bleiben auch nach dem Update bestehen.</p>"
+        )
+    n = len(plan.findings)
+    vulns = "".join(_render_vuln(f) for f in plan.findings)
+    return (
+        f'<details class="pkg" id="{_e(_plan_anchor(plan))}">'
+        f"<summary>{_sev_badge(plan.severity)}"
+        f'<span><b>{_e(plan.package)}</b> <span class="mut">{_e(plan.ecosystem)}</span></span>'
+        f"<span>{_e(plan.version)} → {_target_html(plan)}</span>"
+        f'<span class="mut">{n} {"Schwachstelle" if n == 1 else "Schwachstellen"} · '
+        f'<span class="file">{_e(plan.file)}</span></span></summary>'
+        f'<div class="pkgbody"><h4>Warum betroffen?</h4><p>{_md(remediation.why_affected(plan))}</p>'
+        f'<h4>So behebst du es</h4><ol class="steps">{steps}</ol>{warn}'
+        f"<h4>Schwachstellen</h4>{vulns}</div></details>"
+    )
+
+
+def _render_repo(r: dict, plans: list) -> str:
+    worst = plans[0].severity if plans else "UNKNOWN"
+    link = f' · <a href="{_e(r["web_url"])}">öffnen</a>' if r.get("web_url") else ""
+    n = r["findings"]
+    return (
+        f'<details class="repo" id="{_e(_anchor(r))}" data-repo="{_e(r["repo"].lower())}"'
+        f"{' open' if worst in ('CRITICAL', 'HIGH') else ''}>"
+        f'<summary>{_sev_badge(worst)}<span class="name">{_e(r["repo"])}</span>'
+        f'<span class="mut">{_e(r["source"])} · {n} {"Fund" if n == 1 else "Funde"} in '
+        f"{len(plans)} {'Paket' if len(plans) == 1 else 'Paketen'} · {_pkg_count(r)} geprüft"
+        f"{link}</span></summary>" + "".join(_render_plan(p) for p in plans) + "</details>"
+    )
 
 
 def _pkg_count(r: dict) -> str:
