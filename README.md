@@ -25,6 +25,22 @@ uv run test
 uv run build
 ```
 
+## Oberfläche
+
+`uv run Deptective` startet die GUI:
+
+- **Einstellungen** (Strg+,): Quellen (GitHub/GitLab, Orgs/Gruppen), Arbeitsordner, Pfad zu
+  OSV-Scanner und Online/Offline-Modus. Speichert `deptective.toml`. Tokens landen im
+  Anmeldeinformationsspeicher des Betriebssystems (Windows: Anmeldeinformationsverwaltung,
+  Eintrag „Deptective“), nie in der Datei.
+- **Alles ausführen** (Strg+R), **Repos holen**, **Scannen**: laufen im Hintergrund mit
+  Fortschritt, Protokoll und Abbrechen-Button. „Max. Repos“ begrenzt Testläufe.
+- **Ergebnisse**: Kennzahlen, Repos nach Risiko, Funde mit Filter. Doppelklick auf einen Fund
+  öffnet ihn auf osv.dev. **Bericht öffnen** (Strg+B) und **CSV exportieren**.
+- **Ansicht**: dunkles/helles Design, Vollbild mit F11. Fenstergröße wird gespeichert.
+
+Tokens aus Umgebungsvariablen (`token_env` in der Config) haben Vorrang vor gespeicherten.
+
 ## Repos scannen (Kommandozeile)
 
 Mit Argumenten startet `Deptective` die Kommandozeile statt der GUI. Sie holt alle Repos aus GitLab
@@ -38,7 +54,7 @@ bekannte Schwachstellen und erstellt einen HTML-Bericht plus CSV.
    in der Config unter `osv_scanner` eintragen).
 2. `deptective.example.toml` nach `deptective.toml` kopieren und GitLab-URL, Gruppen bzw.
    GitHub-Orgs eintragen. `deptective.toml` und `workspace/` sind in `.gitignore`.
-3. Tokens als Umgebungsvariablen setzen, sie werden nie in Dateien gespeichert:
+3. Tokens in der GUI unter Einstellungen hinterlegen oder als Umgebungsvariablen setzen (sie werden nie in Dateien gespeichert):
    - GitLab (`GITLAB_TOKEN`): Scopes `read_api` und `read_repository`
    - GitHub (`GITHUB_TOKEN`): Lesezugriff auf Inhalte und Metadaten
 
@@ -75,7 +91,8 @@ Deptective/
 │   ├── __init__.py
 │   ├── main.py          # Einstieg: GUI ohne Argumente, sonst CLI
 │   ├── cli.py           # Kommandozeile (collect, scan, report, run)
-│   ├── core/            # Logik ohne UI: sources, clone, scan, report
+│   ├── core/            # Logik ohne UI: config, sources, clone, scan, report, pipeline
+│   ├── gui/             # PySide6-Oberfläche: Hauptfenster, Ergebnisse, Einstellungen, Worker
 │   ├── build.py
 │   └── tools.py
 ├── tests/

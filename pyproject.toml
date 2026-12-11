@@ -7,6 +7,7 @@ authors = [
     { name = "Daniel Rösch", email = "daniel.roesch91@gmail.com" }
 ]
 dependencies = [
+    "keyring>=25.7.0",
     "pyside6",
 ]
 

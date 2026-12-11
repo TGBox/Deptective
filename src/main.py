@@ -1,17 +1,5 @@
 import sys
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QLabel, QMainWindow
-
-
-class MainWindow(QMainWindow):
-    def __init__(self):
-        super().__init__()
-        self.setWindowTitle("Deptective")
-        self.resize(800, 600)
-        label = QLabel("Hallo aus Deptective!", alignment=Qt.AlignmentFlag.AlignCenter)
-        self.setCentralWidget(label)
-
 
 def main() -> None:
     # With arguments (e.g. `Deptective run`), use the command line interface; otherwise start the GUI.
@@ -20,7 +8,13 @@ def main() -> None:
 
         sys.exit(cli_main())
 
+    from PySide6.QtWidgets import QApplication
+
+    from src.gui.main_window import MainWindow
+
     app = QApplication(sys.argv)
+    app.setApplicationName("Deptective")
+    app.setOrganizationName("Deptective")
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
