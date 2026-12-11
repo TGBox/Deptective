@@ -143,5 +143,14 @@ def list_all(sources: list[dict]) -> list[Repo]:
         kind = cfg.get("type")
         if kind not in LISTERS:
             raise ValueError(f"Unbekannter Quellentyp {kind!r} (erlaubt: gitlab, github)")
-        repos.extend(LISTERS[kind](cfg))
+        try:
+            repos.extend(LISTERS[kind](cfg))
+        except urllib.error.HTTPError:
+            raise
+        except urllib.error.URLError as e:
+            host = cfg.get("url") or cfg.get("api_url") or "https://api.github.com"
+            raise ValueError(
+                f"Quelle {cfg.get('name')!r}: Server {host} nicht erreichbar ({e.reason}). "
+                "Adresse in deptective.toml prüfen oder den Block entfernen."
+            ) from e
     return repos

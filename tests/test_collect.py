@@ -152,3 +152,22 @@ def test_github_unknown_org_hints_at_user_account(monkeypatch):
     monkeypatch.setattr(sources, "_get", fake_get)
     with pytest.raises(ValueError, match="Benutzerkonto"):
         sources.list_github({"name": "gh", "token_env": "GH", "orgs": ["someuser"]})
+
+
+def test_unreachable_server_names_source_and_host(monkeypatch):
+    import urllib.error
+
+    monkeypatch.setenv("GL", "tok")
+
+    def fake_get(url, headers):
+        raise urllib.error.URLError("[Errno 11001] getaddrinfo failed")
+
+    monkeypatch.setattr(sources, "_get", fake_get)
+    cfg = {
+        "type": "gitlab",
+        "name": "gitlab-intern",
+        "url": "https://gitlab.example.de",
+        "token_env": "GL",
+    }
+    with pytest.raises(ValueError, match="gitlab-intern.*gitlab.example.de"):
+        sources.list_all([cfg])
