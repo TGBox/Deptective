@@ -118,3 +118,18 @@ def test_worker_cancel(app, tmp_path, monkeypatch):
     worker.cancel()
     worker.run()
     assert seen == ["cancelled"]
+
+
+def test_finding_detail_shows_explanation_and_fix(app, tmp_path, qsettings):
+    qsettings.setValue("config_path", str(_write_cfg(tmp_path)))
+    ws = tmp_path / "ws"
+    ws.mkdir()
+    data = _data(ws)
+    data["findings"][0]["cwes"] = ["CWE-79"]
+    (ws / "findings.json").write_text(json.dumps(data))
+    win = MainWindow(qsettings)
+    view = win.results
+    assert view.finding_proxy.index(0, 5).data() == "4.17.21"  # recommended version
+    view.finding_table.selectRow(0)
+    text = view.detail.toPlainText()
+    assert "So behebst du es" in text and "npm install lodash@4.17.21" in text

@@ -79,3 +79,23 @@ def test_csv_cell_keeps_scoped_npm_names():
     assert report._cell("@babel/traverse") == "@babel/traverse"
     assert report._cell("@SUM(A1:A2)") == "'@SUM(A1:A2)"
     assert report._cell("=1+1") == "'=1+1"
+
+
+def test_html_report_has_action_list_and_fix_steps(tmp_path):
+    data = _data(tmp_path)
+    data["findings"][0]["cwes"] = ["CWE-79"]
+    page = report.render_html(data)
+    assert "Maßnahmen (2)" in page  # lodash and requests
+    assert "So behebst du es" in page and "npm install lodash@4.17.21" in page
+    assert "Warum betroffen?" in page and "Cross-Site Scripting" in page
+
+
+def test_csv_has_recommendation_columns(tmp_path):
+    path = tmp_path / "out.csv"
+    report.write_csv(_data(tmp_path), path)
+    rows = list(csv.reader(path.open(encoding="utf-8-sig"), delimiter=";"))
+    assert rows[0][-3:] == ["Empfohlene Version", "Schwachstellentyp", "Behebung"]
+    lodash = next(r for r in rows if r[5] == "lodash")
+    assert lodash[14] == "4.17.21" and "npm install lodash@4.17.21" in lodash[16]
+    requests_rows = [r for r in rows if r[5] == "requests"]
+    assert all(r[14] == "2.31.0" for r in requests_rows)  # one target fixes both
